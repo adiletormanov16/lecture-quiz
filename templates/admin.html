@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block content %}
+<div class="pagehead"><div><p class="eyebrow">TEACHER WORKSPACE</p><h1>Dashboard</h1><p class="muted">Create a quiz, share its QR code, and review student results.</p></div></div>
+<div class="grid two">
+<section class="card"><h2>Create a quiz</h2><form action="{{url_for('create_quiz')}}" method="post" enctype="multipart/form-data">
+<label>Quiz / lecture title<input name="title" placeholder="Lecture 1 — Introduction to Java" required></label>
+<label>Question bank (.txt)<input type="file" name="question_file" accept=".txt,text/plain" required></label>
+<label>Time limit in minutes <span class="muted">(0 = no limit)</span><input type="number" name="time_limit" min="0" max="180" value="0"></label>
+<button>Create quiz</button></form><p class="hint">The parser accepts Q:, A)–D), and ANSWER: A. It also accepts CORRECT: A.</p></section>
+<section class="card"><h2>Student groups</h2><form action="{{url_for('add_group')}}" method="post" class="inline"><input name="name" placeholder="e.g. SE-2501" required><button class="secondary">Add group</button></form>
+<div class="chips">{% for g in groups %}<span class="chip">{{g.name}}</span>{% endfor %}</div></section></div>
+<section class="card"><div class="sectionhead"><h2>Your quizzes</h2><span class="muted">{{quizzes|length}} total</span></div>
+{% if quizzes %}<div class="tablewrap"><table><thead><tr><th>Quiz</th><th>Questions</th><th>Attempts</th><th>Average</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+{% for q in quizzes %}<tr><td><strong>{{q.title}}</strong><small>Code: {{q.code}}</small></td><td>{{q.question_count}}</td><td>{{q.attempts}}</td><td>{{q.avg_score or 0}}%</td><td><span class="status {{'on' if q.is_active else 'off'}}">{{'Open' if q.is_active else 'Closed'}}</span></td><td><div class="rowactions"><a class="textlink" href="{{url_for('quiz_detail',quiz_id=q.id)}}">Manage →</a><form method="post" action="{{url_for('delete_quiz',quiz_id=q.id)}}" onsubmit="return confirm('Permanently delete this quiz, all student attempts, and all results? This cannot be undone.');"><button type="submit" class="deletebtn">Delete</button></form></div></td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="muted">No quizzes yet. Upload your first TXT question bank above.</p>{% endif %}</section>
+<section class="card"><h2>Recent submissions</h2>{% if recent %}<div class="tablewrap"><table><thead><tr><th>Student</th><th>Group</th><th>Quiz</th><th>Score</th><th>Submitted</th></tr></thead><tbody>{% for a in recent %}<tr><td>{{a.full_name}}</td><td>{{a.group_name}}</td><td>{{a.title}}</td><td><strong>{{a.score}} / {{a.total}}</strong></td><td>{{a.finished_at[:16].replace('T',' ')}}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="muted">Student submissions will appear here.</p>{% endif %}</section>
+{% endblock %}

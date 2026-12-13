@@ -100,7 +100,7 @@ def init_db():
                 c.execute("INSERT INTO admins(username,password_hash) VALUES(%s,%s)",
                           (username, generate_password_hash(password)))
             if not c.execute("SELECT id FROM groups_list LIMIT 1").fetchone():
-                c.executemany("INSERT INTO groups_list(name) VALUES(%s) ON CONFLICT (name) DO NOTHING",
+                executemany(c, "INSERT INTO groups_list(name) VALUES(%s) ON CONFLICT (name) DO NOTHING",
                               [(x,) for x in ["SE-2401", "SE-2402", "CS-2401"]])
         else:
             c.executescript("""

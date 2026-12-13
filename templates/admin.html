@@ -3,9 +3,28 @@
 <div class="grid two">
 <section class="card"><h2>Create a quiz</h2><form action="{{url_for('create_quiz')}}" method="post" enctype="multipart/form-data">
 <label>Quiz / lecture title<input name="title" placeholder="Lecture 1 — Introduction to Java" required></label>
-<label>Question bank (.txt)<input type="file" name="question_file" accept=".txt,text/plain" required></label>
+<label>Question bank (.txt)<input id="question_file" type="file" name="question_file" accept=".txt,text/plain" required></label>
+<label>Number of questions per student<input id="question_count" type="number" name="question_count" min="1" value="20" required></label>
+<p class="hint" id="bank_hint">Upload a TXT bank, then choose how many random questions each student receives. The number cannot exceed the valid questions in the bank.</p>
 <label>Time limit in minutes <span class="muted">(0 = no limit)</span><input type="number" name="time_limit" min="0" max="180" value="0"></label>
-<button>Create quiz</button></form><p class="hint">The parser accepts Q:, A)–D), and ANSWER: A. It also accepts CORRECT: A.</p></section>
+<button>Create quiz</button></form><p class="hint">The parser accepts Q:, A)–D), and ANSWER: A. It also accepts CORRECT: A.</p>
+<script>
+// Count Q: records in the selected TXT file to guide the teacher. The server performs the authoritative validation.
+document.getElementById('question_file').addEventListener('change', async function () {
+  const hint = document.getElementById('bank_hint');
+  const countInput = document.getElementById('question_count');
+  if (!this.files.length) return;
+  const text = await this.files[0].text();
+  const count = (text.match(/^\s*Q\s*:/gim) || []).length;
+  if (count > 0) {
+    countInput.max = count;
+    if (Number(countInput.value) > count) countInput.value = count;
+    hint.textContent = `Detected approximately ${count} questions in the TXT bank. Choose between 1 and ${count} questions per student.`;
+  } else {
+    hint.textContent = 'Could not detect Q: lines. Check the TXT format. The server will validate the file.';
+  }
+});
+</script></section>
 <section class="card"><h2>Student groups</h2><form action="{{url_for('add_group')}}" method="post" class="inline"><input name="name" placeholder="e.g. SE-2501" required><button class="secondary">Add group</button></form>
 <div class="chips">{% for g in groups %}<span class="chip">{{g.name}}</span>{% endfor %}</div></section></div>
 <section class="card"><div class="sectionhead"><h2>Your quizzes</h2><span class="muted">{{quizzes|length}} total</span></div>

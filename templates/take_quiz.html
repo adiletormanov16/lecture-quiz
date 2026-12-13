@@ -1,8 +1,37 @@
 {% extends "base.html" %}{% block content %}<section class="quizhead"><p class="eyebrow">{{quiz.title}}</p><h1>Answer the questions</h1>{% if quiz.time_limit %}<p class="timer" id="timer" data-minutes="{{quiz.time_limit}}">Time remaining: --:--</p>{% endif %}</section>
+<div class="exam-content" id="examContent">
 <form method="post" action="{{url_for('submit_quiz',code=quiz.code)}}" id="quizform">
 {% for q in questions %}<section class="card question"><p class="eyebrow">QUESTION {{loop.index}} OF {{questions|length}}</p><h2>{{q.body}}</h2>
 {% for key in ['a','b','c','d'] %}<label class="option"><input type="radio" name="q_{{q.id}}" value="{{key|upper}}" required><span><b>{{key|upper}}.</b> {{q[key]}}</span></label>{% endfor %}</section>{% endfor %}
 <button class="submitbtn">Submit answers</button></form>
+</div>
+<p class="hint exam-warning" id="examWarning" role="status" aria-live="polite">Copying and text selection are disabled during this quiz. Do not leave this page.</p>
+<script>
+(() => {
+  const exam = document.getElementById('examContent');
+  const warning = document.getElementById('examWarning');
+  if (!exam) return;
+  const block = (event) => { event.preventDefault(); warning.textContent = 'This action is disabled during the quiz.'; };
+  exam.addEventListener('contextmenu', block);
+  exam.addEventListener('copy', block);
+  exam.addEventListener('cut', block);
+  exam.addEventListener('dragstart', block);
+  exam.addEventListener('selectstart', block);
+  document.addEventListener('keydown', (event) => {
+    const key = (event.key || '').toLowerCase();
+    if ((event.ctrlKey || event.metaKey) && ['c','x','a','u','s','p'].includes(key)) block(event);
+    if (event.key === 'F12' || (event.ctrlKey && event.shiftKey && ['i','j','c'].includes(key))) block(event);
+  });
+  let warned = false;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && !warned) {
+      warned = true;
+      warning.textContent = 'Warning: you left the quiz page. Your activity may be visible to the teacher.';
+    }
+  });
+  window.addEventListener('beforeprint', block);
+})();
+</script>
 {% if quiz.time_limit %}<script>
 let seconds={{quiz.time_limit}}*60;const el=document.getElementById('timer');const form=document.getElementById('quizform');
 function tick(){const m=Math.floor(seconds/60),s=seconds%60;el.textContent='Time remaining: '+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');if(seconds<=0){form.submit();return;}seconds--;}

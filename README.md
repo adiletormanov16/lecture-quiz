@@ -33,9 +33,6 @@ ANSWER: A
 5. Start: `python app.py`
 6. Open `http://127.0.0.1:5000`
 
-Initial teacher login:
-- Username: `admin`
-- Password: `ChangeMe123!`
 
 Immediately change the password from the Password menu.
 

@@ -39,9 +39,14 @@ class HybridRow(dict):
         return super().__getitem__(key)
 
 def hybrid_row(cursor):
+    if cursor.description is None:
+        return lambda row: row
+
     names = [col.name for col in cursor.description]
+
     def make_row(row):
         return HybridRow(zip(names, row))
+
     return make_row
 
 def sql_for_postgres(sql):

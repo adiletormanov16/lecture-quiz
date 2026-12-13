@@ -39,14 +39,12 @@ class HybridRow(dict):
         return super().__getitem__(key)
 
 def hybrid_row(cursor):
+    # Commands such as CREATE TABLE do not return rows, so description is None.
     if cursor.description is None:
         return lambda row: row
-
     names = [col.name for col in cursor.description]
-
     def make_row(row):
         return HybridRow(zip(names, row))
-
     return make_row
 
 def sql_for_postgres(sql):
@@ -101,7 +99,7 @@ def init_db():
                           (username, generate_password_hash(password)))
             if not c.execute("SELECT id FROM groups_list LIMIT 1").fetchone():
                 executemany(c, "INSERT INTO groups_list(name) VALUES(%s) ON CONFLICT (name) DO NOTHING",
-                              [(x,) for x in ["SE-2401", "SE-2402", "CS-2401"]])
+                            [(x,) for x in ["SE-2401", "SE-2402", "CS-2401"]])
         else:
             c.executescript("""
             CREATE TABLE IF NOT EXISTS admins (id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL);
@@ -209,6 +207,10 @@ def add_group():
 def create_quiz():
     title = request.form.get("title","").strip()
     time_limit = max(0, min(180, int(request.form.get("time_limit") or 0)))
+    try:
+        requested_count = int(request.form.get("question_count") or 0)
+    except (TypeError, ValueError):
+        requested_count = 0
     file = request.files.get("question_file")
     if not title or not file or not file.filename.lower().endswith(".txt"):
         flash("Enter a quiz title and upload a .txt file.", "error")
@@ -218,13 +220,16 @@ def create_quiz():
     if errors or not questions:
         flash("TXT format error: " + "; ".join(errors[:5]), "error")
         return redirect(url_for("admin"))
+    if requested_count < 1 or requested_count > len(questions):
+        flash(f"Choose a question count between 1 and {len(questions)} (the uploaded bank contains {len(questions)} valid questions).", "error")
+        return redirect(url_for("admin"))
     code = secrets.token_urlsafe(6).replace("-", "").replace("_", "")[:8].upper()
     with db() as c:
         insert_sql = "INSERT INTO quizzes(title,code,question_count,time_limit,is_active,created_at) VALUES(?,?,?,?,1,?)"
         if DATABASE_URL:
             insert_sql += " RETURNING id"
         cur = execute(c, insert_sql,
-                      (title, code, len(questions), time_limit, datetime.now().isoformat(timespec="seconds")))
+                      (title, code, requested_count, time_limit, datetime.now().isoformat(timespec="seconds")))
         qid = cur.fetchone()[0] if DATABASE_URL else cur.lastrowid
         executemany(c, """INSERT INTO questions(quiz_id,body,a,b,c,d,correct)
                          VALUES(:quiz_id,:body,:a,:b,:c,:d,:correct)""",
@@ -239,7 +244,8 @@ def quiz_detail(quiz_id):
         quiz = execute(c, "SELECT * FROM quizzes WHERE id=?", (quiz_id,)).fetchone()
         if not quiz: abort(404)
         attempts = execute(c, "SELECT * FROM attempts WHERE quiz_id=? ORDER BY id DESC", (quiz_id,)).fetchall()
-    return render_template("quiz_detail.html", quiz=quiz, attempts=attempts)
+        bank_count = execute(c, "SELECT COUNT(*) AS total FROM questions WHERE quiz_id=?", (quiz_id,)).fetchone()["total"]
+    return render_template("quiz_detail.html", quiz=quiz, attempts=attempts, bank_count=bank_count)
 
 @app.route("/quiz/<int:quiz_id>/toggle", methods=["POST"])
 @admin_required
@@ -304,10 +310,12 @@ def take_quiz(code):
         quiz = execute(c, "SELECT * FROM quizzes WHERE code=?", (code.upper(),)).fetchone()
         questions = execute(c, "SELECT id,body,a,b,c,d FROM questions WHERE quiz_id=?", (quiz["id"],)).fetchall() if quiz else []
     if not quiz or not quiz["is_active"] or not name or not group: abort(404)
-    # A fresh shuffled sequence is stored server-side; correct answers are never sent to the browser.
+    # Draw a fresh random sample from the full question bank for each student.
+    # The chosen IDs are kept in the signed server-side session for grading.
     import random
-    qlist = [dict(x) for x in questions]
-    random.shuffle(qlist)
+    if len(questions) < int(quiz["question_count"]):
+        abort(500, description="The question bank contains fewer questions than the configured quiz length.")
+    qlist = random.sample([dict(x) for x in questions], k=int(quiz["question_count"]))
     session["quiz_run"] = {"quiz_id": quiz["id"], "code": code.upper(), "name": name, "group": group,
                            "question_ids": [x["id"] for x in qlist], "started": datetime.now().isoformat(timespec="seconds")}
     return render_template("take_quiz.html", quiz=quiz, questions=qlist)
